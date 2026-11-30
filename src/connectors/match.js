@@ -12,6 +12,14 @@ const norm = s => String(s || '')
   .replace(/\s+/g, ' ')
   .trim();
 
+// ISRC : 12 caractères (2 lettres pays + 3 alphanum. + 7 chiffres). Certaines plateformes en renvoient
+// avec des tirets, des espaces, en minuscules, ou carrément faux : on nettoie, et on écarte les invalides
+// (ces titres passent alors par la recherche titre + artiste).
+const cleanIsrc = v => {
+  const c = String(v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  return /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(c) ? c : null;
+};
+
 const tokens = s => new Set(norm(s).split(' ').filter(Boolean));
 
 function similarity(a, b) {
@@ -60,11 +68,11 @@ async function matchAll(tracks, target, onProgress, cancelled = () => false) {
   const tick = () => onProgress && onProgress(++done);
 
   // 1) ISRC
-  const withIsrc = tracks.map((t, i) => [t, i]).filter(([t]) => t.isrc);
+  const withIsrc = tracks.map((t, i) => [t, i, cleanIsrc(t.isrc)]).filter(([, , k]) => k);
   if (withIsrc.length) {
-    const byIsrc = await target.findByIsrc(withIsrc.map(([t]) => t.isrc));
-    for (const [t, i] of withIsrc) {
-      const pick = best(t, byIsrc.get(t.isrc.toUpperCase()));
+    const byIsrc = await target.findByIsrc(withIsrc.map(([, , k]) => k));
+    for (const [t, i, k] of withIsrc) {
+      const pick = best(t, byIsrc.get(k));
       if (pick) { results[i] = { src: t, cand: pick.cand, how: 'isrc' }; tick(); }
     }
   }
@@ -94,4 +102,4 @@ async function matchAll(tracks, target, onProgress, cancelled = () => false) {
   return { found, missing };
 }
 
-module.exports = { matchAll, score, norm, similarity };
+module.exports = { matchAll, score, norm, similarity, cleanIsrc };

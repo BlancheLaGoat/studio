@@ -1,4 +1,5 @@
 // Connecteur Tidal — API officielle (https://openapi.tidal.com/v2, format JSON:API).
+const { cleanIsrc } = require('./match');
 const { makeClient } = require('./http');
 
 const MAX_BATCH = 20; // nombre d'éléments par requête
@@ -127,8 +128,15 @@ module.exports = function tidalConnector({ base = 'https://openapi.tidal.com/v2'
   async function findByIsrc(isrcs) {
     const country = await cc();
     const out = new Map();
-    for (const part of chunks([...new Set(isrcs.filter(Boolean))], MAX_BATCH)) {
-      const r = await get('/tracks', { 'filter[isrc]': part, countryCode: country, include: 'artists,albums' });
+    const valid = [...new Set(isrcs.map(cleanIsrc).filter(Boolean))];
+    for (const part of chunks(valid, MAX_BATCH)) {
+      let r;
+      try { r = await get('/tracks', { 'filter[isrc]': part, countryCode: country, include: 'artists,albums' }); }
+      catch (e) {
+        // un lot refusé ne doit pas arrêter le transfert : ces titres passeront par la recherche texte
+        if (e && e.status === 400) continue;
+        throw e;
+      }
       for (const t of r.data || []) {
         const tr = toTrack(t, r.included || []);
         if (!tr.isrc) continue;

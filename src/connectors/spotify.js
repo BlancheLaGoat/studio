@@ -1,5 +1,6 @@
 // Connecteur Spotify — Web API officielle (règles du « mode développement » de 2026 :
 // /me/playlists, /playlists/{id}/items, recherche limitée à 10 résultats).
+const { cleanIsrc } = require('./match');
 const { makeClient, sleep } = require('./http');
 
 const chunks = (arr, n) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
@@ -73,7 +74,7 @@ module.exports = function spotifyConnector({ base = 'https://api.spotify.com/v1'
   // Spotify : une recherche par ISRC à la fois.
   async function findByIsrc(isrcs) {
     const out = new Map();
-    for (const isrc of [...new Set(isrcs.filter(Boolean))]) {
+    for (const isrc of [...new Set(isrcs.map(cleanIsrc).filter(Boolean))]) {
       const r = await api.get('/search', { query: { q: `isrc:${isrc}`, type: 'track', limit: 5 } });
       const list = (r.tracks && r.tracks.items || []).map(toTrack).filter(Boolean);
       if (list.length) out.set(isrc.toUpperCase(), list);
